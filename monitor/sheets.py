@@ -9,26 +9,7 @@ from google.oauth2.service_account import Credentials
 
 log = logging.getLogger("job_monitor")
 
-# "Applied?" stays column G (index 6) to match any existing sheets/checkboxes;
-# "Cold Email Hook" and "ATS Score" are appended at the end so older sheets
-# don't need to be reshaped.
-SHEET_HEADERS = ["Job ID", "Title", "Company", "Location", "Posted on LinkedIn", "Link", "Applied?", "Fetched At", "Cold Email Hook", "ATS Score"]
-
-# ATS Score column (0-indexed) — used both to write the value and to color the cell.
-ATS_SCORE_COLUMN_INDEX = 9
-
-
-def _score_color(score: int | None) -> dict | None:
-    """Background color for the ATS Score cell: green (>=80), yellow (60-70), red (<60).
-    Returns None (no coloring) if there's no score.
-    """
-    if score is None:
-        return None
-    if score >= 80:
-        return {"red": 0.71, "green": 0.88, "blue": 0.71}   # green
-    if score >= 60:
-        return {"red": 1.0, "green": 0.95, "blue": 0.6}     # yellow
-    return {"red": 0.96, "green": 0.71, "blue": 0.71}       # red
+SHEET_HEADERS = ["Job ID", "Title", "Company", "Location", "Posted on LinkedIn", "Link", "Applied?", "Fetched At"]
 
 
 def cleanup_old_worksheets(spreadsheet, group: str):
@@ -71,14 +52,14 @@ def get_sheet(cfg: dict, base_dir: str, group: str):
         log.info("Using worksheet: %s", tab_name)
     except gspread.exceptions.WorksheetNotFound:
         log.info("Worksheet '%s' not found — creating it.", tab_name)
-        worksheet = sh.add_worksheet(title=tab_name, rows=1000, cols=10)
+        worksheet = sh.add_worksheet(title=tab_name, rows=1000, cols=8)
     return worksheet
 
 
 def ensure_headers(worksheet):
     if worksheet.row_values(1) != SHEET_HEADERS:
-        worksheet.update(range_name="A1:J1", values=[SHEET_HEADERS])
-        worksheet.format("A1:J1", {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE"})
+        worksheet.update(range_name="A1:H1", values=[SHEET_HEADERS])
+        worksheet.format("A1:H1", {"textFormat": {"bold": True}, "horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE"})
         worksheet.freeze(rows=1)
 
 
@@ -93,9 +74,9 @@ def get_existing_job_ids(worksheet) -> set:
 def get_new_jobs(worksheet, jobs: list[dict]) -> list[dict]:
     """Return only the jobs not already present in the sheet.
 
-    Call this BEFORE generating cold-email hooks or shortening links, so
-    those (comparatively expensive) steps only ever run on postings that
-    are actually going to be written to the sheet.
+    Call this BEFORE shortening links, so that (comparatively expensive)
+    step only ever runs on postings that are actually going to be written
+    to the sheet.
     """
     existing_job_ids = get_existing_job_ids(worksheet)
     new_jobs = [j for j in jobs if j["job_id"] not in existing_job_ids]
@@ -109,8 +90,8 @@ def get_new_jobs(worksheet, jobs: list[dict]) -> list[dict]:
 
 def append_jobs(worksheet, new_jobs: list[dict]) -> list[dict]:
     """Append already-deduplicated jobs to the sheet. Assumes `new_jobs` was
-    produced by get_new_jobs() and every entry already has its cold-email
-    hook, ATS score, and (possibly) shortened link set.
+    produced by get_new_jobs() and every entry already has its
+    (possibly) shortened link set.
     """
     if not new_jobs:
         return new_jobs
@@ -118,12 +99,11 @@ def append_jobs(worksheet, new_jobs: list[dict]) -> list[dict]:
     next_row = len(worksheet.get_all_values()) + 1
     worksheet.append_rows(
         [[j["job_id"], j["title"], j["company"], j["location"], j["linkedin_posted"],
-          j["link"], False, j["fetched_at"], j.get("cold_email_hook", ""),
-          j["ats_score"] if j.get("ats_score") is not None else ""] for j in new_jobs],
+          j["link"], False, j["fetched_at"]] for j in new_jobs],
         value_input_option="RAW",
     )
 
-    requests_batch = [{
+    worksheet.spreadsheet.batch_update({"requests": [{
         "setDataValidation": {
             "range": {
                 "sheetId": worksheet.id,
@@ -134,27 +114,6 @@ def append_jobs(worksheet, new_jobs: list[dict]) -> list[dict]:
             },
             "rule": {"condition": {"type": "BOOLEAN"}, "showCustomUi": True},
         }
-    }]
-
-    for i, job in enumerate(new_jobs):
-        color = _score_color(job.get("ats_score"))
-        if color is None:
-            continue
-        row_index = next_row - 1 + i
-        requests_batch.append({
-            "repeatCell": {
-                "range": {
-                    "sheetId": worksheet.id,
-                    "startRowIndex": row_index,
-                    "endRowIndex": row_index + 1,
-                    "startColumnIndex": ATS_SCORE_COLUMN_INDEX,
-                    "endColumnIndex": ATS_SCORE_COLUMN_INDEX + 1,
-                },
-                "cell": {"userEnteredFormat": {"backgroundColor": color}},
-                "fields": "userEnteredFormat.backgroundColor",
-            }
-        })
-
-    worksheet.spreadsheet.batch_update({"requests": requests_batch})
+    }]})
     log.info("Appended %d new job(s) to the sheet.", len(new_jobs))
     return new_jobs

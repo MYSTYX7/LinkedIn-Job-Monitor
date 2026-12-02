@@ -9,6 +9,9 @@ from datetime import datetime
 import requests
 from bs4 import BeautifulSoup
 
+from monitor import throttle
+from monitor.throttle import LinkedInRateLimited
+
 log = logging.getLogger("job_monitor")
 
 USER_AGENTS = [
@@ -26,17 +29,53 @@ def build_base_url(cfg: dict, location: str, time_window_seconds: int) -> str:
     return f"https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?{urllib.parse.urlencode(params, safe='()')}"
 
 
-def fetch_jobs_page(base_url: str, start: int) -> str:
-    headers = {
-        "User-Agent": random.choice(USER_AGENTS),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Referer": "https://www.linkedin.com/jobs/",
-        "Connection": "keep-alive",
+def _rl(cfg: dict) -> dict:
+    """Rate limit settings (all optional) from config['linkedin_rate_limit']."""
+    rl = cfg.get("linkedin_rate_limit", {})
+    return {
+        "min_delay": rl.get("min_delay_seconds", 8),
+        "max_delay": rl.get("max_delay_seconds", 15),
+        "max_retries": rl.get("max_retries", 4),
+        "backoff_base": rl.get("backoff_base_seconds", 30),
+        "backoff_max": rl.get("backoff_max_seconds", 300),
+        "cooldown_minutes": rl.get("cooldown_minutes", 20),
     }
-    resp = requests.get(f"{base_url}&start={start}", headers=headers, timeout=20)
-    resp.raise_for_status()
-    return resp.text
+
+
+def fetch_jobs_page(cfg: dict, base_url: str, start: int) -> str:
+    """Fetch one results page, spaced out and retried on 429/5xx with
+    exponential backoff (honoring Retry-After). Raises LinkedInRateLimited
+    if LinkedIn keeps blocking us, after starting a cooldown.
+    """
+    rl = _rl(cfg)
+    throttle.check_cooldown()
+    session = requests.Session()
+    for attempt in range(rl["max_retries"] + 1):
+        throttle.wait_for_slot(rl["min_delay"], rl["max_delay"])
+        headers = {
+            "User-Agent": random.choice(USER_AGENTS),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Referer": "https://www.linkedin.com/jobs/",
+            "Connection": "keep-alive",
+        }
+        resp = session.get(f"{base_url}&start={start}", headers=headers, timeout=20)
+        if resp.status_code == 429 or resp.status_code >= 500:
+            if attempt >= rl["max_retries"]:
+                throttle.start_cooldown(rl["cooldown_minutes"])
+                raise LinkedInRateLimited(f"HTTP {resp.status_code} persisted after {attempt + 1} attempt(s)")
+            try:
+                backoff = float(resp.headers.get("Retry-After", ""))
+            except ValueError:
+                backoff = min(rl["backoff_base"] * 2 ** attempt, rl["backoff_max"])
+            backoff += random.uniform(0, 5)
+            log.warning("LinkedIn returned %d (attempt %d/%d). Backing off %.0fs.",
+                        resp.status_code, attempt + 1, rl["max_retries"] + 1, backoff)
+            time.sleep(backoff)
+            continue
+        resp.raise_for_status()
+        throttle.clear_cooldown()
+        return resp.text
 
 
 def parse_jobs(html: str) -> list[dict]:
@@ -65,14 +104,19 @@ def parse_jobs(html: str) -> list[dict]:
     return jobs
 
 
-def fetch_jobs_for_location(cfg: dict, location: str, time_window_seconds: int, pages_to_fetch: int) -> list[dict]:
+def fetch_jobs_for_location(cfg: dict, location: str, time_window_seconds: int, pages_to_fetch: int) -> tuple[list[dict], bool]:
+    """Returns (jobs, blocked). blocked=True means LinkedIn rate limited us and
+    the caller should stop making further requests this run."""
     base_url = build_base_url(cfg, location, time_window_seconds)
     per_page = cfg.get("results_per_page", 10)
     all_jobs = []
     for page_num in range(pages_to_fetch):
         start = page_num * per_page
         try:
-            html = fetch_jobs_page(base_url, start)
+            html = fetch_jobs_page(cfg, base_url, start)
+        except LinkedInRateLimited as exc:
+            log.error("Rate limited for location=%s start=%s: %s", location, start, exc)
+            return all_jobs, True
         except requests.RequestException as exc:
             log.error("Request failed for location=%s start=%s: %s", location, start, exc)
             break
@@ -81,9 +125,7 @@ def fetch_jobs_for_location(cfg: dict, location: str, time_window_seconds: int, 
             log.info("No results at location=%s start=%s, stopping pagination.", location, start)
             break
         all_jobs.extend(jobs)
-        if page_num < pages_to_fetch - 1:
-            time.sleep(random.uniform(5, 10))
-    return all_jobs
+    return all_jobs, False
 
 
 def fetch_all_jobs(cfg: dict, group_cfg: dict) -> list[dict]:
@@ -92,15 +134,16 @@ def fetch_all_jobs(cfg: dict, group_cfg: dict) -> list[dict]:
     pages_to_fetch = group_cfg["pages_to_fetch"]
     all_jobs = []
     seen_ids = set()
-    for i, location in enumerate(locations):
+    for location in locations:
         log.info("Fetching jobs for location: %s", location)
-        jobs = fetch_jobs_for_location(cfg, location, time_window, pages_to_fetch)
+        jobs, blocked = fetch_jobs_for_location(cfg, location, time_window, pages_to_fetch)
         for job in jobs:
             if job["job_id"] not in seen_ids:
                 seen_ids.add(job["job_id"])
                 all_jobs.append(job)
         log.info("Fetched %d job(s) for %s (%d unique total so far).", len(jobs), location, len(all_jobs))
-        if i < len(locations) - 1:
-            time.sleep(random.uniform(8, 15))  # pause between locations
+        if blocked:
+            log.error("Stopping early: skipping remaining location(s) to avoid more rate limiting.")
+            break
     log.info("Fetched %d unique job(s) total across all locations.", len(all_jobs))
     return all_jobs

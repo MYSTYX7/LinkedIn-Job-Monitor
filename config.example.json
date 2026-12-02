@@ -74,11 +74,12 @@
     "chat_id": "YOUR_CHAT_ID"
   },
 
-  "resume_match": {
-    "enabled": true,
-    "base_url": "https://qwen.aikit.club/v1",
-    "model": "qwen3.7-plus",
-    "api_key": "YOUR_QWEN_API_KEY",
-    "timeout_seconds": 30
+  "linkedin_rate_limit": {
+    "min_delay_seconds": 8,
+    "max_delay_seconds": 15,
+    "max_retries": 4,
+    "backoff_base_seconds": 30,
+    "backoff_max_seconds": 300,
+    "cooldown_minutes": 20
   }
 }

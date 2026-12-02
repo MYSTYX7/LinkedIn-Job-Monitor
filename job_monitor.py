@@ -2,11 +2,9 @@
 LinkedIn Job Posting Automation
 --------------------------------
 Fetches new job postings from LinkedIn's public "guest" jobs search endpoint,
-dedups against the Google Sheet, then (for genuinely new postings only)
-fetches each job's full description, generates a Qwen-powered cold-email
-hook, and scores resume-vs-job-description ATS compatibility out of 10 —
-both written to the Google Sheet only (never to email/Telegram). Emails/
-Telegrams a summary notification when it runs.
+dedups against the Google Sheet, shortens the links of genuinely new
+postings, appends them to the Google Sheet, and emails/Telegrams a summary
+notification when it runs.
 
 Settings are read from config.json (next to this script).
 Designed to be triggered by Windows Task Scheduler with a --group argument:
@@ -15,9 +13,8 @@ Designed to be triggered by Windows Task Scheduler with a --group argument:
     python job_monitor.py --group international   (every 6 hours)
 
 This file is intentionally thin — all logic lives in the `monitor` package
-next to it. See monitor/ for: linkedin.py, filtering.py, job_description.py,
-cold_email_hook.py, resume_match.py, shortener.py, sheets.py,
-notifications.py, config.py, logging_setup.py.
+next to it. See monitor/ for: linkedin.py, filtering.py, shortener.py,
+sheets.py, notifications.py, config.py, logging_setup.py.
 """
 
 import sys
@@ -28,10 +25,9 @@ from monitor.config import load_config, BASE_DIR
 from monitor.logging_setup import setup_logging
 from monitor.linkedin import fetch_all_jobs
 from monitor.filtering import filter_jobs
-from monitor.job_description import attach_descriptions
-from monitor.resume_match import score_jobs
 from monitor.shortener import shorten_job_urls
 from monitor.sheets import get_sheet, ensure_headers, get_new_jobs, append_jobs
+from monitor import supabase_store
 from monitor.notifications import send_email, send_telegram, build_email_body
 
 log = setup_logging(BASE_DIR)
@@ -49,13 +45,16 @@ def run(cfg: dict, group: str):
     jobs = filter_jobs(cfg, jobs)
 
     try:
-        worksheet = get_sheet(cfg, BASE_DIR, group)
-        ensure_headers(worksheet)
-        new_jobs = get_new_jobs(worksheet, jobs)          # dedup FIRST — cheap, one sheet read
-        new_jobs = attach_descriptions(new_jobs)           # fetch each new job's full description ONCE
-        new_jobs = score_jobs(cfg, new_jobs)               # ATS score vs resume, sheet only
-        new_jobs = shorten_job_urls(cfg, new_jobs)         # only shorten links for genuinely new jobs
-        new_jobs = append_jobs(worksheet, new_jobs)
+        if cfg.get("storage", "sheets") == "supabase":
+            new_jobs = supabase_store.get_new_jobs(cfg, jobs)
+            new_jobs = shorten_job_urls(cfg, new_jobs)
+            new_jobs = supabase_store.insert_jobs(cfg, new_jobs, group)
+        else:
+            worksheet = get_sheet(cfg, BASE_DIR, group)
+            ensure_headers(worksheet)
+            new_jobs = get_new_jobs(worksheet, jobs)          # dedup FIRST — cheap, one sheet read
+            new_jobs = shorten_job_urls(cfg, new_jobs)         # only shorten links for genuinely new jobs
+            new_jobs = append_jobs(worksheet, new_jobs)
         sheet_error = None
     except Exception as exc:
         log.exception("Failed to write to Google Sheet")
