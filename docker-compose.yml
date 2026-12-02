@@ -1,0 +1,9 @@
+services:
+  web:
+    build: ./web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}

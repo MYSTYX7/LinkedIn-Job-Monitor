@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Job Monitor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="login" class="login hidden">
+  <form id="loginForm" class="card">
+    <h1>Job Monitor</h1>
+    <p class="muted">Sign in to view postings</p>
+    <input id="email" type="email" placeholder="Email" required autocomplete="username">
+    <input id="password" type="password" placeholder="Password" required autocomplete="current-password">
+    <button type="submit">Sign in</button>
+    <p id="loginErr" class="err"></p>
+  </form>
+</section>
+
+<main id="app" class="hidden">
+  <header class="top">
+    <h1>Job Monitor</h1>
+    <div class="stats" id="stats"></div>
+    <button id="logout" class="ghost">Sign out</button>
+  </header>
+
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search title, company, location…">
+    <select id="fGroup"><option value="">All groups</option></select>
+    <select id="fCompany"><option value="">All companies</option></select>
+    <select id="fDate">
+      <option value="">Any time</option>
+      <option value="1">Last 24 hours</option>
+      <option value="3">Last 3 days</option>
+      <option value="7">Last 7 days</option>
+    </select>
+    <select id="fApplied">
+      <option value="">Applied + not</option>
+      <option value="no">Not applied</option>
+      <option value="yes">Applied</option>
+    </select>
+    <button id="reset" class="ghost">Reset</button>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th data-s="applied" class="c">Applied</th>
+        <th data-s="title">Title</th>
+        <th data-s="company">Company</th>
+        <th data-s="location">Location</th>
+        <th data-s="grp">Group</th>
+        <th data-s="posted">Posted</th>
+        <th data-s="fetched_at">Fetched ▾</th>
+        <th class="c">Link</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" class="muted hidden pad">No jobs match.</p>
+  </div>
+
+  <footer class="pager">
+    <span id="count" class="muted"></span>
+    <span><button id="prev" class="ghost">‹ Prev</button> <span id="page"></span> <button id="next" class="ghost">Next ›</button></span>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
