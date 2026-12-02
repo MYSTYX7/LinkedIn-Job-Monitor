@@ -4,56 +4,62 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Job Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <section id="login" class="login hidden">
-  <form id="loginForm" class="card">
-    <h1>Job Monitor</h1>
-    <p class="muted">Sign in to view postings</p>
+  <form id="loginForm" class="loginbox">
+    <span class="badge">🔒 Private dashboard</span>
+    <h1 class="hero">Sign in</h1>
+    <p class="muted">Use your account to view the job feed.</p>
     <input id="email" type="email" placeholder="Email" required autocomplete="username">
     <input id="password" type="password" placeholder="Password" required autocomplete="current-password">
-    <button type="submit">Sign in</button>
+    <button type="submit" class="cream">Sign in</button>
     <p id="loginErr" class="err"></p>
   </form>
 </section>
 
 <main id="app" class="hidden">
-  <header class="top">
-    <h1>Job Monitor</h1>
+  <header class="hero-wrap">
+    <button id="logout" class="ghost signout">Sign out</button>
+    <h1 class="hero">Every new role,<br>in one place</h1>
     <div class="stats" id="stats"></div>
-    <button id="logout" class="ghost">Sign out</button>
+    <div class="searchbar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Search title, company, location…">
+      <button id="reset" class="cream">Reset</button>
+    </div>
   </header>
 
-  <div class="filters">
-    <input id="q" type="search" placeholder="Search title, company, location…">
+  <div class="filters" id="filterbar">
     <select id="fGroup"><option value="">All groups</option></select>
-    <select id="fCompany"><option value="">All companies</option></select>
-    <select id="fDate">
-      <option value="">Any time</option>
-      <option value="1">Last 24 hours</option>
-      <option value="3">Last 3 days</option>
-      <option value="7">Last 7 days</option>
+    <input id="fCompany" class="pillinput" list="companies" placeholder="All companies" autocomplete="off"><datalist id="companies"></datalist>
+    <select id="fTrend">
+      <option value="">All trends</option>
+      <option value="hot">🔥 Hot · 24 hours</option>
+      <option value="warm">☀️ Warm · 3 days</option>
+      <option value="cold">❄️ Cold · 7 days</option>
     </select>
     <select id="fApplied">
-      <option value="">Applied + not</option>
-      <option value="no">Not applied</option>
-      <option value="yes">Applied</option>
+      <option value="no">Hide applied</option>
+      <option value="">Show all</option>
+      <option value="yes">Applied only</option>
     </select>
-    <button id="reset" class="ghost">Reset</button>
   </div>
 
   <div class="tablewrap">
     <table>
       <thead><tr>
-        <th data-s="applied" class="c">Applied</th>
+        <th data-s="applied" class="c">Done</th>
         <th data-s="title">Title</th>
         <th data-s="company">Company</th>
         <th data-s="location">Location</th>
-        <th data-s="grp">Group</th>
+        <th data-s="fetched_at">Trend ▾</th>
         <th data-s="posted">Posted</th>
-        <th data-s="fetched_at">Fetched ▾</th>
-        <th class="c">Link</th>
+        <th class="c"></th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>

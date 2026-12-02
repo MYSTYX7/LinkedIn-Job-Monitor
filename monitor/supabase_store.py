@@ -2,7 +2,7 @@
 `requests` against the PostgREST API, so there are no new dependencies."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -57,3 +57,14 @@ def insert_jobs(cfg: dict, new_jobs: list[dict], group: str) -> list[dict]:
     r.raise_for_status()
     log.info("Inserted %d new job(s) into Supabase.", len(rows))
     return new_jobs
+
+
+def purge_old_jobs(cfg: dict, days: int = 7) -> None:
+    """Delete jobs fetched more than `days` days ago (mirrors the old Sheets cleanup)."""
+    days = cfg.get("retention_days", days)
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    r = requests.delete(_url(cfg), headers=_headers(cfg, {"Prefer": "return=representation"}),
+                        params={"fetched_at": f"lt.{cutoff}", "select": "job_id"}, timeout=30)
+    r.raise_for_status()
+    if r.json():
+        log.info("Purged %d job(s) older than %d days.", len(r.json()), days)

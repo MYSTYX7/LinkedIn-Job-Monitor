@@ -49,6 +49,10 @@ def run(cfg: dict, group: str):
             new_jobs = supabase_store.get_new_jobs(cfg, jobs)
             new_jobs = shorten_job_urls(cfg, new_jobs)
             new_jobs = supabase_store.insert_jobs(cfg, new_jobs, group)
+            try:
+                supabase_store.purge_old_jobs(cfg)             # keep only the last 7 days
+            except Exception:
+                log.exception("Purge of old jobs failed (non-fatal)")
         else:
             worksheet = get_sheet(cfg, BASE_DIR, group)
             ensure_headers(worksheet)
