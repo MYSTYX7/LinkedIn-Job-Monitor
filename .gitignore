@@ -22,5 +22,4 @@ Thumbs.db
 
 # Environment variables (if you add them later)
 .env
-.env.*
 linkedin_throttle_state.json
