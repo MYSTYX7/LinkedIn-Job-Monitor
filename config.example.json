@@ -30,23 +30,13 @@
 
   "location_groups": {
     "india": {
-      "locations": [
-        "India"
-      ],
+      "locations": ["India"],
       "time_window_seconds": 3600,
-      "pages_to_fetch": 2
+      "pages_to_fetch": 3
     },
 
     "international": {
-      "locations": [
-        "Switzerland",
-        "Germany",
-        "Netherlands",
-        "United Arab Emirates",
-        "Singapore",
-        "Denmark",
-        "Ireland"
-      ],
+      "locations": ["Australia", "Canada", "Singapore", "EMEA"],
       "time_window_seconds": 21600,
       "pages_to_fetch": 1
     }
