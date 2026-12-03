@@ -25,7 +25,22 @@ const pills = j => places(j).map(v => `<span class="loc" style="--h:${hue(v)}">$
 // Mode: use the stored value; for older rows without one, guess from title/location.
 const modeOf = j => j.work_mode || (/\bhybrid\b/i.test(`${j.title} ${j.location}`) ? 'Hybrid' : /\bremote(ly)?\b|work from home/i.test(`${j.title} ${j.location}`) ? 'Remote' : 'On-site');
 const MODE_ICON = { 'Remote': '🏠', 'Hybrid': '🔀', 'On-site': '🏢' };
-const prep = j => { j.mode = modeOf(j); return j; };
+// LinkedIn's "Posted" text ("4 hours ago") was true at fetch time. Convert it to an absolute time
+// (fetched_at - age) so the label can keep counting up in the browser without touching the database.
+const UNIT = { second: 1e3, minute: 6e4, hour: 36e5, day: 864e5, week: 6048e5, month: 2592e6, year: 31536e6 };
+function ageMs(txt) {
+  const m = /(\d+)\s*(second|minute|hour|day|week|month|year)s?/i.exec(txt || '');
+  return m ? +m[1] * UNIT[m[2].toLowerCase()] : /just now|moments?/i.test(txt || '') ? 0 : null;
+}
+const postedTs = j => { const a = ageMs(j.posted); return new Date(j.fetched_at).getTime() - (a ?? 0); };
+function since(ts) {
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 60) return 'just now';
+  const t = [[60, 'minute'], [3600, 'hour'], [86400, 'day'], [604800, 'week'], [2592000, 'month']];
+  let u = ['second', 1]; for (const [n, name] of t) if (s >= n) u = [name, n];
+  const v = Math.floor(s / u[1]); return `${v} ${u[0]}${v > 1 ? 's' : ''} ago`;
+}
+const prep = j => { j.mode = modeOf(j); j.posted_ts = postedTs(j); return j; };
 const ago = d => { const h = (Date.now() - new Date(d)) / 36e5; return h < 1 ? Math.max(1, Math.round(h * 60)) + 'm ago' : h < 48 ? Math.round(h) + 'h ago' : Math.round(h / 24) + 'd ago'; };
 
 async function load() {
@@ -63,7 +78,7 @@ function filtered() {
   const { k, dir } = sort;
   return list.sort((x, y) => {
     const A = x[k] ?? '', B = y[k] ?? '';
-    return (typeof A === 'boolean' ? A - B : String(A).localeCompare(String(B))) * dir;
+    return (typeof A === 'boolean' || typeof A === 'number' ? A - B : String(A).localeCompare(String(B))) * dir;
   });
 }
 
@@ -80,7 +95,7 @@ function render() {
       <td class="loc-cell">${pills(j)}</td>
       <td>${modePill(j)}</td>
       <td><span class="trend ${k}" title="Fetched ${esc(ago(j.fetched_at))} · ${esc(new Date(j.fetched_at).toLocaleString())}">${em} ${lb}</span></td>
-      <td class="muted">${esc(j.posted)}</td>
+      <td class="muted posted" data-ts="${j.posted_ts}" title="Posted ~${esc(new Date(j.posted_ts).toLocaleString())}">${since(j.posted_ts)}</td>
       <td class="c"><a class="open" href="${esc(safeUrl(j.link))}" target="_blank" rel="noopener noreferrer">View ↗</a></td></tr>`;
   }).join('');
   $('empty').classList.toggle('hidden', list.length > 0);
@@ -103,7 +118,7 @@ $('rows').addEventListener('change', e => {
 });
 
 document.querySelectorAll('th[data-s]').forEach(th => th.onclick = () => {
-  const k = th.dataset.s; sort = { k, dir: sort.k === k ? -sort.dir : (k === 'fetched_at' || k === 'applied' ? -1 : 1) };
+  const k = th.dataset.s; sort = { k, dir: sort.k === k ? -sort.dir : (k === 'fetched_at' || k === 'applied' || k === 'posted_ts' ? -1 : 1) };
   document.querySelectorAll('th[data-s]').forEach(t => t.textContent = t.textContent.replace(/ [▾▴]$/, ''));
   th.textContent += sort.dir < 0 ? ' ▾' : ' ▴'; render();
 });
@@ -129,3 +144,10 @@ $('loginForm').onsubmit = async e => {
 };
 $('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 sb.auth.getSession().then(({ data }) => show(data.session));
+
+let sig = '';
+setInterval(() => {
+  document.querySelectorAll('td.posted').forEach(td => { td.textContent = since(+td.dataset.ts); });
+  const s = jobs.map(j => trendOf(j.fetched_at)[0]).join('');
+  if (sig && s !== sig) render(); sig = s;
+}, 30000);
