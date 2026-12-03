@@ -50,7 +50,8 @@ def insert_jobs(cfg: dict, new_jobs: list[dict], group: str) -> list[dict]:
             ts = None
         rows.append({"job_id": j["job_id"], "title": j["title"], "company": j["company"],
                      "location": j["location"], "posted": j["linkedin_posted"], "link": j["link"],
-                     "grp": group, **({"fetched_at": ts} if ts else {})})
+                     "grp": group, "work_mode": j.get("work_mode"), "description": j.get("description"),
+                     **({"fetched_at": ts} if ts else {})})
     r = requests.post(_url(cfg), json=rows, timeout=60,
                       headers=_headers(cfg, {"Prefer": "resolution=ignore-duplicates,return=minimal"}),
                       params={"on_conflict": "job_id"})
@@ -68,3 +69,34 @@ def purge_old_jobs(cfg: dict, days: int = 7) -> None:
     r.raise_for_status()
     if r.json():
         log.info("Purged %d job(s) older than %d days.", len(r.json()), days)
+
+
+def backfill_descriptions(cfg: dict) -> None:
+    """Fill in description + work_mode for stored jobs that don't have a description yet
+    (jobs inserted before this feature, or skipped by the per-run cap). A job with no
+    description block on LinkedIn is stored as '' so it is not retried forever."""
+    from monitor import descriptions as D
+    from monitor.throttle import LinkedInRateLimited
+
+    limit = cfg.get("backfill_per_run", 20)
+    r = requests.get(_url(cfg), headers=_headers(cfg), timeout=30,
+                     params={"select": "job_id,title,location", "description": "is.null",
+                             "order": "fetched_at.desc", "limit": str(limit)})
+    r.raise_for_status()
+    done = 0
+    for row in r.json():
+        try:
+            html = D.fetch_description(cfg, row["job_id"])
+        except LinkedInRateLimited as exc:
+            log.warning("Backfill stopped (rate limited): %s", exc)
+            break
+        except requests.RequestException as exc:
+            log.warning("Backfill failed for %s: %s", row["job_id"], exc)
+            continue
+        mode = D.detect_work_mode(row["title"], row["location"], D.text_of(html))
+        u = requests.patch(_url(cfg), headers=_headers(cfg, {"Prefer": "return=minimal"}), timeout=30,
+                           params={"job_id": f"eq.{row['job_id']}"}, json={"description": html, "work_mode": mode})
+        u.raise_for_status()
+        done += 1
+    if done:
+        log.info("Backfilled descriptions for %d existing job(s).", done)
