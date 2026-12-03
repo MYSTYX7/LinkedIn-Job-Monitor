@@ -8,7 +8,6 @@ create table if not exists public.jobs (
   link        text,
   grp         text,                 -- location group: india / international
   work_mode   text,                 -- Remote / Hybrid / On-site (best-effort guess)
-  description text,                 -- sanitised HTML from LinkedIn; null = not fetched yet
   applied     boolean not null default false,
   fetched_at  timestamptz not null default now()
 );

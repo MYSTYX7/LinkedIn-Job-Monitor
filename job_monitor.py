@@ -27,7 +27,7 @@ from monitor.linkedin import fetch_all_jobs
 from monitor.filtering import filter_jobs
 from monitor.shortener import shorten_job_urls
 from monitor.sheets import get_sheet, ensure_headers, get_new_jobs, append_jobs
-from monitor import supabase_store, descriptions
+from monitor import supabase_store
 from monitor.notifications import send_email, send_telegram, build_email_body
 
 log = setup_logging(BASE_DIR)
@@ -48,12 +48,7 @@ def run(cfg: dict, group: str):
         if cfg.get("storage", "sheets") == "supabase":
             new_jobs = supabase_store.get_new_jobs(cfg, jobs)
             new_jobs = shorten_job_urls(cfg, new_jobs)
-            new_jobs = descriptions.enrich(cfg, new_jobs)      # work mode + job description
             new_jobs = supabase_store.insert_jobs(cfg, new_jobs, group)
-            try:
-                supabase_store.backfill_descriptions(cfg)      # older rows missing a description
-            except Exception:
-                log.exception("Description backfill failed (non-fatal)")
             try:
                 supabase_store.purge_old_jobs(cfg)             # keep only the last 7 days
             except Exception:

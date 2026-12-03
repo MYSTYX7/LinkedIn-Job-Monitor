@@ -75,9 +75,9 @@ function render() {
     const [em, lb] = TREND[trendOf(j.fetched_at)], k = trendOf(j.fetched_at);
     return `<tr class="${j.applied ? 'done' : ''}">
       <td class="c"><input type="checkbox" data-id="${esc(j.job_id)}" ${j.applied ? 'checked' : ''}></td>
-      <td class="title" title="${esc(j.title)}" data-open="${esc(j.job_id)}" tabindex="0" role="button">${esc(j.title)}</td>
-      <td><span class="co"><i style="--h:${hue(j.company)}">${esc((j.company || '?')[0].toUpperCase())}</i>${esc(j.company)}</span></td>
-      <td>${pills(j)}</td>
+      <td class="title" title="${esc(j.title)}" >${esc(j.title)}</td>
+      <td><span class="co" title="${esc(j.company)}"><i style="--h:${hue(j.company)}">${esc((j.company || '?')[0].toUpperCase())}</i><span class="cn">${esc(j.company)}</span></span></td>
+      <td class="loc-cell">${pills(j)}</td>
       <td>${modePill(j)}</td>
       <td><span class="trend ${k}" title="Fetched ${esc(ago(j.fetched_at))} · ${esc(new Date(j.fetched_at).toLocaleString())}">${em} ${lb}</span></td>
       <td class="muted">${esc(j.posted)}</td>
@@ -102,46 +102,6 @@ $('rows').addEventListener('change', e => {
   setApplied(jobs.find(x => x.job_id === id), e.target.checked);
 });
 
-// ---- description modal ----
-const ALLOWED = new Set(['P', 'BR', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'U', 'H1', 'H2', 'H3', 'H4']);
-function safeHtml(html) { // second line of defence: whitelist again before using innerHTML
-  const t = document.createElement('template'); t.innerHTML = html;
-  const walk = n => [...n.childNodes].forEach(c => {
-    if (c.nodeType === 3) return;
-    if (c.nodeType !== 1 || !ALLOWED.has(c.tagName)) { c.replaceWith(...(c.nodeType === 1 && !/^(SCRIPT|STYLE|IFRAME)$/.test(c.tagName) ? c.childNodes : [])); return; }
-    [...c.attributes].forEach(at => c.removeAttribute(at.name)); walk(c);
-  });
-  // replaceWith can leave new children un-walked, so loop until stable
-  for (let i = 0; i < 4; i++) walk(t.content);
-  return t.innerHTML;
-}
-let openId = null, lastFocus = null;
-async function openJob(id) {
-  const j = jobs.find(x => x.job_id === id); if (!j) return;
-  openId = id; lastFocus = document.activeElement;
-  $('mTitle').textContent = j.title;
-  $('mMeta').innerHTML = `<span class="co"><i style="--h:${hue(j.company)}">${esc((j.company || '?')[0].toUpperCase())}</i>${esc(j.company)}</span> ${pills(j)} ${modePill(j)}
-    <span class="trend ${trendOf(j.fetched_at)}">${TREND[trendOf(j.fetched_at)].join(' ')}</span> <span class="muted">${esc(j.posted)}</span>`;
-  $('mApplied').checked = !!j.applied;
-  $('mLink').href = safeUrl(j.link);
-  $('mBody').innerHTML = '<p class="muted">Loading description…</p>';
-  $('modal').classList.remove('hidden'); document.body.classList.add('noscroll'); $('mClose').focus();
-  if (j.description === undefined) { // fetched lazily so the list stays light
-    const { data, error } = await sb.from('jobs').select('description').eq('job_id', id).maybeSingle();
-    if (openId !== id) return;
-    if (error) { $('mBody').innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
-    j.description = data ? data.description : null;
-  }
-  $('mBody').innerHTML = j.description ? safeHtml(j.description)
-    : `<p class="muted">${j.description === '' ? 'LinkedIn returned no description for this job.' : 'Description not fetched yet — it is added by the monitor on a later run.'} Use “Open on LinkedIn” to read it there.</p>`;
-}
-function closeJob() { openId = null; $('modal').classList.add('hidden'); document.body.classList.remove('noscroll'); lastFocus && lastFocus.focus && lastFocus.focus(); }
-$('rows').addEventListener('click', e => { const t = e.target.closest('td.title'); if (t) openJob(t.dataset.open); });
-$('rows').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('td.title')) openJob(e.target.dataset.open); });
-$('mClose').onclick = closeJob;
-$('modal').addEventListener('click', e => { if (e.target === $('modal')) closeJob(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && openId) closeJob(); });
-$('mApplied').onchange = e => { const j = jobs.find(x => x.job_id === openId); if (j) setApplied(j, e.target.checked); };
 document.querySelectorAll('th[data-s]').forEach(th => th.onclick = () => {
   const k = th.dataset.s; sort = { k, dir: sort.k === k ? -sort.dir : (k === 'fetched_at' || k === 'applied' ? -1 : 1) };
   document.querySelectorAll('th[data-s]').forEach(t => t.textContent = t.textContent.replace(/ [▾▴]$/, ''));
@@ -158,7 +118,7 @@ async function show(session) {
   if (session) {
     await load();
     sb.channel('jobs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'jobs' }, p => {
-      if (!jobs.some(j => j.job_id === p.new.job_id)) { delete p.new.description; jobs.unshift(prep(p.new)); fillCompanies(); render(); }
+      if (!jobs.some(j => j.job_id === p.new.job_id)) { jobs.unshift(prep(p.new)); fillCompanies(); render(); }
     }).subscribe();
   }
 }
