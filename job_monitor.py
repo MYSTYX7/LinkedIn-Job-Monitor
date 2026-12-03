@@ -19,6 +19,7 @@ sheets.py, notifications.py, config.py, logging_setup.py.
 
 import sys
 import argparse
+import requests
 from datetime import datetime
 
 from monitor.config import load_config, BASE_DIR
@@ -27,10 +28,23 @@ from monitor.linkedin import fetch_all_jobs
 from monitor.filtering import filter_jobs
 from monitor.shortener import shorten_job_urls
 from monitor.sheets import get_sheet, ensure_headers, get_new_jobs, append_jobs
-from monitor import supabase_store
+from monitor import supabase_store, throttle
+from monitor.throttle import LinkedInRateLimited
 from monitor.notifications import send_email, send_telegram, build_email_body
 
 log = setup_logging(BASE_DIR)
+
+
+def ping(cfg: dict, group: str, ok: bool = True) -> None:
+    """Heartbeat for healthchecks.io (or any compatible URL): config {"healthchecks": {"india": "https://hc-ping.com/<uuid>"}}.
+    If no ping arrives on schedule, the service alerts you; /fail reports a run that errored."""
+    url = (cfg.get("healthchecks") or {}).get(group)
+    if not url:
+        return
+    try:
+        requests.get(url.rstrip("/") + ("" if ok else "/fail"), timeout=10)
+    except requests.RequestException as exc:
+        log.warning("Healthcheck ping failed: %s", exc)
 
 
 def run(cfg: dict, group: str):
@@ -85,6 +99,13 @@ def run(cfg: dict, group: str):
     else:
         log.info("email_on_every_run is false and no new jobs found — skipping email.")
 
+    healthy = sheet_error is None
+    try:
+        throttle.check_cooldown()          # raises if LinkedIn rate-limited us during this run
+    except LinkedInRateLimited:
+        healthy = False
+        log.warning("LinkedIn cooldown is active - reporting this run as failed to the healthcheck.")
+    ping(cfg, group, healthy)
     log.info("===== Job fetcher run finished [group: %s] =====", group)
 
 
@@ -94,7 +115,12 @@ def main():
     args = parser.parse_args()
 
     cfg = load_config()
-    run(cfg, args.group.lower())
+    try:
+        run(cfg, args.group.lower())
+    except Exception:
+        log.exception("Run crashed")
+        ping(cfg, args.group.lower(), ok=False)
+        raise
 
 
 if __name__ == "__main__":

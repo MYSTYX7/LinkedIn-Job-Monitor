@@ -37,12 +37,6 @@
   <div class="filters" id="filterbar">
     <select id="fGroup"><option value="">All groups</option></select>
     <input id="fCompany" class="pillinput" list="companies" placeholder="All companies" autocomplete="off"><datalist id="companies"></datalist>
-    <select id="fMode">
-      <option value="">All modes</option>
-      <option>Remote</option>
-      <option>Hybrid</option>
-      <option>On-site</option>
-    </select>
     <select id="fTrend">
       <option value="">All trends</option>
       <option value="hot">🔥 Hot · 24 hours</option>
@@ -50,20 +44,23 @@
       <option value="cold">❄️ Cold · 7 days</option>
     </select>
     <select id="fApplied">
-      <option value="no">Hide applied</option>
-      <option value="">Show all</option>
-      <option value="yes">Applied only</option>
+      <option value="none">Untracked only</option>
+      <option value="">All jobs</option>
+      <option value="any">Tracked (any status)</option>
+      <option>Saved</option>
+      <option>Applied</option>
+      <option>Interviewing</option>
+      <option>Rejected</option>
     </select>
   </div>
 
   <div class="tablewrap">
     <table>
       <thead><tr>
-        <th data-s="applied" class="c">Done</th>
+        <th data-s="status">Status</th>
         <th data-s="title">Title</th>
         <th data-s="company">Company</th>
         <th data-s="location">Location</th>
-        <th data-s="mode">Mode</th>
         <th data-s="fetched_at">Trend ▾</th>
         <th data-s="posted_ts">Posted</th>
         <th class="c"></th>

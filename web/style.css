@@ -73,15 +73,23 @@ input[type=checkbox]:checked::after{content:"";width:4px;height:8px;border:solid
 @media(max-width:640px){main{padding:0 14px 32px}.hero-wrap{padding-top:64px}}
 @media(max-width:900px){.tablewrap{overflow-x:auto}.filters{position:static}th{position:static}}
 
-.mode{display:inline-block;padding:2px 12px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid}
-.mode.remote{color:#7ee0a8;background:rgba(74,222,128,.10);border-color:rgba(74,222,128,.28)}
-.mode.hybrid{color:#c4b5fd;background:rgba(167,139,250,.12);border-color:rgba(167,139,250,.3)}
-.mode.onsite{color:#cfcabb;background:rgba(243,239,227,.07);border-color:var(--line)}
 /* Fluid table: fixed layout so the columns always fit the container; long text is clipped with … */
 table{table-layout:fixed}
-th:nth-child(1){width:56px}th:nth-child(3){width:15%}th:nth-child(4){width:17%}
-th:nth-child(5){width:114px}th:nth-child(6){width:96px}th:nth-child(7){width:134px}th:nth-child(8){width:96px}
+th:nth-child(1){width:156px}th:nth-child(3){width:15%}th:nth-child(4){width:17%}
+th:nth-child(5){width:100px}th:nth-child(6){width:140px}th:nth-child(7){width:100px}
 td{overflow:hidden;text-overflow:ellipsis}
 td.loc-cell{white-space:normal}.loc{margin:2px 6px 2px 0}
 .co{max-width:100%}.co i{flex-shrink:0}.cn{overflow:hidden;text-overflow:ellipsis}
 @media(max-width:900px){table{table-layout:auto;min-width:900px}}
+
+.stcell{white-space:nowrap;overflow:visible}
+select.st{appearance:none;background:transparent;border:1px dashed #52545a;color:var(--muted);border-radius:999px;padding:3px 12px;font:600 13px/1.4 inherit;cursor:pointer;outline:0;max-width:112px}
+select.st:hover{color:var(--text);border-color:var(--cream)}
+select.st[class*="st-"]{border-style:solid}
+select.st-saved{color:#9cc4ff;background:rgba(96,165,250,.12);border-color:rgba(96,165,250,.3)}
+select.st-applied{color:#7ee0a8;background:rgba(74,222,128,.10);border-color:rgba(74,222,128,.28)}
+select.st-interviewing{color:#c4b5fd;background:rgba(167,139,250,.12);border-color:rgba(167,139,250,.3)}
+select.st-rejected{color:#f0a0a0;background:rgba(248,113,113,.10);border-color:rgba(248,113,113,.28)}
+select.st option{background:#242527;color:var(--text)}
+button.note{background:transparent;padding:2px 4px;margin-left:4px;border-radius:8px;font-size:14px;opacity:.45}
+button.note:hover,button.note.has{opacity:1}

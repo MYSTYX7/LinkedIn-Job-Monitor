@@ -1,7 +1,6 @@
 """Supabase storage backend (drop-in alternative to sheets.py). Uses plain
 `requests` against the PostgREST API, so there are no new dependencies."""
 
-import re
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -21,19 +20,6 @@ def _headers(cfg: dict, extra: dict = None) -> dict:
 def _url(cfg: dict) -> str:
     return cfg["supabase"]["url"].rstrip("/") + "/rest/v1/jobs"
 
-_HYBRID = re.compile(r"\bhybrid\b", re.I)
-_REMOTE = re.compile(r"\bremote(ly)?\b|\bwork from home\b|\bwfh\b", re.I)
-
-
-def detect_work_mode(title: str, location: str) -> str:
-    """Best-effort guess from the title/location (LinkedIn's search results have no work-type field).
-    Anything without a Remote/Hybrid hint is shown as On-site."""
-    text = f"{title} {location}"
-    if _HYBRID.search(text):
-        return "Hybrid"
-    if _REMOTE.search(text):
-        return "Remote"
-    return "On-site"
 
 
 def get_new_jobs(cfg: dict, jobs: list[dict]) -> list[dict]:
@@ -65,8 +51,7 @@ def insert_jobs(cfg: dict, new_jobs: list[dict], group: str) -> list[dict]:
             ts = None
         rows.append({"job_id": j["job_id"], "title": j["title"], "company": j["company"],
                      "location": j["location"], "posted": j["linkedin_posted"], "link": j["link"],
-                     "grp": group, "work_mode": detect_work_mode(j["title"], j["location"]),
-                     **({"fetched_at": ts} if ts else {})})
+                     "grp": group, **({"fetched_at": ts} if ts else {})})
     r = requests.post(_url(cfg), json=rows, timeout=60,
                       headers=_headers(cfg, {"Prefer": "resolution=ignore-duplicates,return=minimal"}),
                       params={"on_conflict": "job_id"})
@@ -76,11 +61,12 @@ def insert_jobs(cfg: dict, new_jobs: list[dict], group: str) -> list[dict]:
 
 
 def purge_old_jobs(cfg: dict, days: int = 7) -> None:
-    """Delete jobs fetched more than `days` days ago (mirrors the old Sheets cleanup)."""
+    """Delete UNTRACKED jobs (no status set) fetched more than `days` days ago. Jobs you marked
+    Saved/Applied/Interviewing/Rejected in the dashboard are kept."""
     days = cfg.get("retention_days", days)
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     r = requests.delete(_url(cfg), headers=_headers(cfg, {"Prefer": "return=representation"}),
-                        params={"fetched_at": f"lt.{cutoff}", "select": "job_id"}, timeout=30)
+                        params={"fetched_at": f"lt.{cutoff}", "status": "is.null", "select": "job_id"}, timeout=30)
     r.raise_for_status()
     if r.json():
         log.info("Purged %d job(s) older than %d days.", len(r.json()), days)
